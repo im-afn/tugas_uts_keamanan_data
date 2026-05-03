@@ -1,0 +1,37 @@
+<template>
+  <div class="page" data-name="404">
+    <div class="page-content">
+      <div class="not-found">
+        <h1>404</h1>
+        <p>Page not found</p>
+        <a href="/home/" class="button button-fill">Go to Dashboard</a>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  export default (props) => {
+    return $render;
+  };
+</script>
+
+<style scoped>
+  .not-found {
+    text-align: center;
+    padding: 60px 20px;
+  }
+
+  .not-found h1 {
+    font-size: 72px;
+    font-weight: 700;
+    color: #d1d5db;
+    margin: 0 0 8px;
+  }
+
+  .not-found p {
+    font-size: 16px;
+    color: #6b7280;
+    margin: 0 0 24px;
+  }
+</style>

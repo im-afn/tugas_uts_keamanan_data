@@ -1,0 +1,660 @@
+<template>
+  <div class="page" data-name="products">
+    <div class="navbar navbar-large navbar-transparent">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="/home/" class="link back">
+            <i class="icon icon-back"></i>
+            <span class="if-not-md">Back</span>
+          </a>
+        </div>
+        <div class="title">Inventory</div>
+        <div class="right">
+          <a
+            href="#"
+            class="link icon-only"
+            id="btn-refresh-products"
+            style="margin-right: 8px"
+          >
+            <i class="icon f7-icons">arrow_clockwise</i>
+          </a>
+        </div>
+        <div class="title-large">
+          <div class="title-large-text">Inventory</div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="fab fab-right-bottom color-blue"
+      id="btn-add-fab"
+      style="display: none"
+    >
+      <a href="#">
+        <i class="icon f7-icons">plus</i>
+      </a>
+    </div>
+
+    <div class="page-content">
+      <div id="loading-state" class="text-align-center padding-top">
+        <div class="preloader color-blue"></div>
+        <p style="color: #6b7280; margin-top: 16px">Loading products...</p>
+      </div>
+
+      <div
+        id="error-state"
+        class="text-align-center padding"
+        style="display: none; margin-top: 40px"
+      >
+        <i
+          class="icon f7-icons text-color-red"
+          style="font-size: 48px; margin-bottom: 16px"
+          >exclamationmark_triangle_fill</i
+        >
+        <p
+          id="error-message"
+          style="color: #4b5563; font-size: 15px; margin-bottom: 24px"
+        ></p>
+        <button
+          class="button button-fill button-round"
+          id="btn-retry"
+          style="width: 120px; margin: 0 auto"
+        >
+          Retry
+        </button>
+      </div>
+
+      <div
+        id="products-container"
+        style="display: none; padding: 8px 16px 80px"
+      >
+        <div id="products-list"></div>
+        <div
+          id="empty-state"
+          class="text-align-center padding"
+          style="display: none; margin-top: 40px"
+        >
+          <div class="empty-icon bg-gray-light">
+            <i class="icon f7-icons color-gray">cube_box</i>
+          </div>
+          <h3 style="font-size: 18px; color: #111827; margin: 16px 0 8px">
+            No Products Found
+          </h3>
+          <p style="color: #6b7280; font-size: 14px; margin: 0 0 24px">
+            Your inventory is currently empty.
+          </p>
+          <button
+            class="button button-fill button-round"
+            id="btn-add-empty"
+            style="width: 160px; margin: 0 auto; display: none"
+          >
+            Add First Product
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import {
+    productService,
+    permission,
+    formatCurrency,
+    escapeHtml,
+    PERMISSIONS,
+  } from "../js/rbac.js";
+
+  export default (props, { $f7, $on }) => {
+    let products = [];
+
+    $on("pageInit", (e, page) => {
+      permission.load();
+
+      const canView = permission.can(PERMISSIONS.VIEW_PRODUCT);
+      const canCreate = permission.can(PERMISSIONS.CREATE_PRODUCT);
+      const canEdit = permission.can(PERMISSIONS.UPDATE_PRODUCT);
+      const canDelete = permission.can(PERMISSIONS.DELETE_PRODUCT);
+
+      if (!canView) {
+        $f7.dialog.alert("You do not have permission to access this page");
+        $f7.views.main.router.navigate("/home");
+        return;
+      }
+
+      if (canCreate) {
+        page.$el.find("#btn-add-fab").show();
+        page.$el.find("#btn-add-empty").show();
+        page.$el.find("#btn-add-fab").on("click", openCreateModal);
+        page.$el.find("#btn-add-empty").on("click", openCreateModal);
+      }
+
+      page.$el.find("#btn-refresh-products").on("click", async () => {
+        $f7.preloader.show();
+        await loadProducts();
+        $f7.preloader.hide();
+      });
+
+      page.$el.find("#btn-retry").on("click", loadProducts);
+
+      loadProducts();
+
+      function renderProducts() {
+        const loading = page.$el.find("#loading-state");
+        const error = page.$el.find("#error-state");
+        const container = page.$el.find("#products-container");
+        const list = page.$el.find("#products-list");
+        const empty = page.$el.find("#empty-state");
+
+        loading.hide();
+        error.hide();
+        container.show();
+
+        if (products.length === 0) {
+          list.html("");
+          empty.show();
+        } else {
+          empty.hide();
+
+          let html = "";
+          products.forEach((product, index) => {
+            let stockClass = "stock-high";
+            let stockIcon = "checkmark_circle_fill";
+            if (product.stock <= 0) {
+              stockClass = "stock-low";
+              stockIcon = "xmark_circle_fill";
+            } else if (product.stock <= 10) {
+              stockClass = "stock-medium";
+              stockIcon = "exclamationmark_circle_fill";
+            }
+
+            html += `
+              <div class="product-card">
+                <div class="product-content">
+                  <div class="product-icon bg-blue-light">
+                    <i class="icon f7-icons color-blue">cube</i>
+                  </div>
+                  <div class="product-info">
+                    <h3>${escapeHtml(product.name)}</h3>
+                    ${
+                      product.description
+                        ? `<p class="description">${escapeHtml(
+                            product.description,
+                          )}</p>`
+                        : ""
+                    }
+                    <div class="product-meta">
+                      <span class="product-price">${formatCurrency(
+                        product.price,
+                      )}</span>
+                      <span class="dot-separator">•</span>
+                      <span class="stock-text ${stockClass}">
+                        <i class="icon f7-icons stock-icon">${stockIcon}</i>
+                        ${product.stock} in stock
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                ${
+                  canEdit || canDelete
+                    ? `
+                  <div class="product-actions">
+                    ${
+                      canEdit
+                        ? `
+                      <button class="btn-action btn-edit" data-index="${index}">
+                        <i class="icon f7-icons">pencil</i>
+                      </button>
+                    `
+                        : ""
+                    }
+                    ${
+                      canDelete
+                        ? `
+                      <button class="btn-action btn-delete" data-index="${index}">
+                        <i class="icon f7-icons">trash</i>
+                      </button>
+                    `
+                        : ""
+                    }
+                  </div>
+                `
+                    : ""
+                }
+              </div>
+            `;
+          });
+
+          list.html(html);
+
+          page.$el.find(".btn-edit").on("click", function () {
+            const index = parseInt(this.getAttribute("data-index"));
+            if (!isNaN(index) && products[index]) {
+              openEditModal(index);
+            }
+          });
+
+          page.$el.find(".btn-delete").on("click", function () {
+            const index = parseInt(this.getAttribute("data-index"));
+            if (!isNaN(index) && products[index]) {
+              confirmDelete(index);
+            }
+          });
+        }
+      }
+
+      async function loadProducts() {
+        page.$el.find("#loading-state").show();
+        page.$el.find("#error-state").hide();
+        page.$el.find("#products-container").hide();
+
+        try {
+          products = await productService.getAll();
+          // Produk terbaru di atas
+          products.reverse();
+          renderProducts();
+        } catch (err) {
+          page.$el.find("#loading-state").hide();
+          page.$el.find("#error-state").show();
+          page.$el
+            .find("#error-message")
+            .text(err.message || "Failed to load products");
+        }
+      }
+
+      function openCreateModal() {
+        showProductDialog(
+          "New Product",
+          { name: "", price: "", stock: "" },
+          async (data) => {
+            try {
+              $f7.preloader.show();
+              await productService.create(data);
+              $f7.preloader.hide();
+              $f7.toast
+                .create({
+                  text: "Product created successfully",
+                  position: "bottom",
+                  closeTimeout: 2000,
+                })
+                .open();
+              await loadProducts();
+            } catch (err) {
+              $f7.preloader.hide();
+              $f7.dialog.alert(
+                err.message || "Failed to create product",
+                "Error",
+              );
+            }
+          },
+        );
+      }
+
+      function openEditModal(index) {
+        const product = products[index];
+        if (!product) return;
+
+        showProductDialog(
+          "Edit Product",
+          {
+            name: product.name || "",
+            price: product.price || "",
+            stock: product.stock !== undefined ? product.stock : "",
+          },
+          async (data) => {
+            try {
+              $f7.preloader.show();
+              await productService.update(product.id, data);
+              $f7.preloader.hide();
+              $f7.toast
+                .create({
+                  text: "Product updated successfully",
+                  position: "bottom",
+                  closeTimeout: 2000,
+                })
+                .open();
+              await loadProducts();
+            } catch (err) {
+              $f7.preloader.hide();
+              $f7.dialog.alert(
+                err.message || "Failed to update product",
+                "Error",
+              );
+            }
+          },
+        );
+      }
+
+      function showProductDialog(title, initialData, onSave) {
+        const dialog = $f7.dialog
+          .create({
+            title: title,
+            cssClass: "product-dialog",
+            content: `
+              <div class="list form-list no-hairlines-md" style="margin: 0; text-align: left;">
+                <ul>
+                  <li class="item-content item-input item-input-outline">
+                    <div class="item-inner">
+                      <div class="item-title item-floating-label">Product Name</div>
+                      <div class="item-input-wrap">
+                        <input 
+                          type="text" 
+                          class="input-product-name" 
+                          placeholder="e.g. Wireless Mouse" 
+                          value="${escapeHtml(initialData.name)}" 
+                          required
+                        >
+                        <span class="input-clear-button"></span>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="item-content item-input item-input-outline margin-top-half">
+                    <div class="item-inner">
+                      <div class="item-title item-floating-label">Price (Rp)</div>
+                      <div class="item-input-wrap">
+                        <input 
+                          type="number" 
+                          class="input-product-price" 
+                          placeholder="0" 
+                          value="${initialData.price}" 
+                          min="0"
+                          required
+                        >
+                      </div>
+                    </div>
+                  </li>
+                  <li class="item-content item-input item-input-outline margin-top-half">
+                    <div class="item-inner">
+                      <div class="item-title item-floating-label">Stock Quantity</div>
+                      <div class="item-input-wrap">
+                        <input 
+                          type="number" 
+                          class="input-product-stock" 
+                          placeholder="0" 
+                          value="${initialData.stock}" 
+                          min="0"
+                          required
+                        >
+                      </div>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            `,
+            buttons: [
+              {
+                text: "Cancel",
+                cssClass: "text-color-gray",
+              },
+              {
+                text: "Save",
+                cssClass: "text-color-blue font-weight-bold",
+                onClick: function (dialog) {
+                  const dialogEl = dialog.$el[0];
+                  const name = dialogEl
+                    .querySelector(".input-product-name")
+                    .value.trim();
+                  const price = dialogEl.querySelector(
+                    ".input-product-price",
+                  ).value;
+                  const stock = dialogEl.querySelector(
+                    ".input-product-stock",
+                  ).value;
+
+                  if (!name) {
+                    $f7.dialog.alert("Product name is required.", "Validation");
+                    return false;
+                  }
+
+                  if (!price || isNaN(price) || parseFloat(price) < 0) {
+                    $f7.dialog.alert(
+                      "Please enter a valid price.",
+                      "Validation",
+                    );
+                    return false;
+                  }
+
+                  if (stock === "" || isNaN(stock) || parseInt(stock) < 0) {
+                    $f7.dialog.alert(
+                      "Please enter a valid stock quantity.",
+                      "Validation",
+                    );
+                    return false;
+                  }
+
+                  onSave({
+                    name: name,
+                    price: parseFloat(price),
+                    stock: parseInt(stock),
+                  });
+                },
+              },
+            ],
+          })
+          .open();
+      }
+
+      function confirmDelete(index) {
+        const product = products[index];
+        if (!product) return;
+
+        $f7.dialog.confirm(
+          `Are you sure you want to delete <b>${escapeHtml(
+            product.name,
+          )}</b>?<br><small>This action cannot be undone.</small>`,
+          "Delete Product",
+          async () => {
+            try {
+              $f7.preloader.show();
+              await productService.delete(product.id);
+              $f7.preloader.hide();
+              $f7.toast
+                .create({
+                  text: "Product deleted successfully",
+                  position: "bottom",
+                  closeTimeout: 2000,
+                })
+                .open();
+              await loadProducts();
+            } catch (err) {
+              $f7.preloader.hide();
+              $f7.dialog.alert(
+                err.message || "Failed to delete product",
+                "Error",
+              );
+            }
+          },
+        );
+      }
+    });
+
+    return $render;
+  };
+</script>
+
+<style scoped>
+  .page {
+    background: #f4f6f9;
+  }
+
+  .product-card {
+    background: white;
+    margin-bottom: 12px;
+    padding: 16px;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: transform 0.2s;
+  }
+
+  .product-card:active {
+    transform: scale(0.98);
+  }
+
+  .product-content {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .product-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    flex-shrink: 0;
+  }
+
+  .bg-blue-light {
+    background: #eff6ff;
+  }
+
+  .color-blue {
+    color: #2563eb;
+  }
+
+  .product-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .product-info h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: #111827;
+    margin: 0 0 4px;
+  }
+
+  .description {
+    font-size: 13px;
+    color: #6b7280;
+    margin: 0 0 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .product-meta {
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+
+  .product-price {
+    font-weight: 600;
+    color: #374151;
+  }
+
+  .dot-separator {
+    margin: 0 6px;
+    color: #d1d5db;
+  }
+
+  .stock-text {
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .stock-icon {
+    font-size: 14px;
+  }
+
+  .stock-high {
+    color: #16a34a;
+  }
+
+  .stock-medium {
+    color: #ca8a04;
+  }
+
+  .stock-low {
+    color: #dc2626;
+  }
+
+  .product-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: 12px;
+    flex-shrink: 0;
+  }
+
+  .btn-action {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+  }
+
+  .btn-action i {
+    font-size: 18px;
+  }
+
+  .btn-edit {
+    background: #f3f4f6;
+    color: #4b5563;
+  }
+
+  .btn-edit:active {
+    background: #e5e7eb;
+  }
+
+  .btn-delete {
+    background: #fef2f2;
+    color: #ef4444;
+  }
+
+  .btn-delete:active {
+    background: #fee2e2;
+  }
+
+  .empty-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto;
+  }
+
+  .empty-icon i {
+    font-size: 32px;
+  }
+
+  .bg-gray-light {
+    background: #f3f4f6;
+  }
+
+  .color-gray {
+    color: #9ca3af;
+  }
+
+  .button-round {
+    border-radius: 12px;
+  }
+
+  .product-dialog .dialog-inner {
+    padding-bottom: 0 !important;
+  }
+
+  .item-input-outline .item-input-wrap {
+    border-radius: 10px;
+  }
+</style>

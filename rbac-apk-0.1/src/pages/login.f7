@@ -1,0 +1,253 @@
+<template>
+  <div class="page" data-name="login">
+    <div class="page-content login-page">
+      <div class="login-container">
+        <div class="login-header">
+          <div class="app-logo">
+            <i class="icon f7-icons color-white">cube_box_fill</i>
+          </div>
+          <h1>ProductHub</h1>
+          <p>Sign in to manage your inventory</p>
+        </div>
+
+        <form class="list form-list no-hairlines" @submit.prevent>
+          <ul>
+            <li class="item-content item-input item-input-outline">
+              <div class="item-inner">
+                <div class="item-title item-floating-label">Email</div>
+                <div class="item-input-wrap">
+                  <i class="icon f7-icons input-icon">envelope_fill</i>
+                  <input
+                    type="email"
+                    id="login-email"
+                    placeholder="Your email"
+                    autocomplete="email"
+                  />
+                  <span class="input-clear-button"></span>
+                </div>
+              </div>
+            </li>
+            <li
+              class="item-content item-input item-input-outline margin-top-half"
+            >
+              <div class="item-inner">
+                <div class="item-title item-floating-label">Password</div>
+                <div class="item-input-wrap">
+                  <i class="icon f7-icons input-icon">lock_fill</i>
+                  <input
+                    type="password"
+                    id="login-password"
+                    placeholder="Your password"
+                    autocomplete="current-password"
+                  />
+                </div>
+              </div>
+            </li>
+          </ul>
+        </form>
+
+        <div class="forgot-password">
+          <a href="#" class="link text-color-gray">Forgot Password?</a>
+        </div>
+
+        <div class="block margin-top">
+          <button
+            class="button button-large button-fill button-round"
+            id="btn-login"
+            type="button"
+          >
+            Sign In
+          </button>
+        </div>
+
+        <div id="login-error" class="login-error" style="display: none">
+          <i class="icon f7-icons">exclamationmark_triangle_fill</i>
+          <span id="error-text"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import { authService } from "../js/rbac.js";
+
+  export default (props, { $f7, $on }) => {
+    $on("pageInit", (e, page) => {
+      const btnLogin = page.$el.find("#btn-login");
+      const emailInput = page.$el.find("#login-email");
+      const passwordInput = page.$el.find("#login-password");
+      const errorContainer = page.$el.find("#login-error");
+      const errorText = page.$el.find("#error-text");
+
+      const hideError = () => errorContainer.hide();
+      const showError = (message) => {
+        errorText.text(message);
+        errorContainer.show();
+      };
+
+      const handleLogin = async () => {
+        const email = emailInput.val().trim();
+        const password = passwordInput.val().trim();
+
+        hideError();
+
+        if (!email || !password) {
+          showError("Please enter both email and password.");
+          return;
+        }
+
+        btnLogin.prop("disabled", true);
+        btnLogin.text("Signing in...");
+
+        try {
+          await authService.login(email, password);
+          $f7.views.main.router.navigate("/home", {
+            clearPreviousHistory: true,
+          });
+        } catch (err) {
+          showError(err.message || "Login failed. Please try again.");
+          btnLogin.prop("disabled", false);
+          btnLogin.text("Sign In");
+        }
+      };
+
+      btnLogin.on("click", handleLogin);
+
+      const handleKeyPress = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleLogin();
+        }
+      };
+
+      emailInput.on("keypress", handleKeyPress);
+      passwordInput.on("keypress", handleKeyPress);
+
+      emailInput.on("input", hideError);
+      passwordInput.on("input", hideError);
+    });
+
+    return $render;
+  };
+</script>
+
+<style scoped>
+  .login-page {
+    background: #f4f6f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+
+  .login-container {
+    width: 100%;
+    max-width: 420px;
+    padding: 32px 24px;
+    background: white;
+    border-radius: 24px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+    margin: auto;
+  }
+
+  .login-header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .app-logo {
+    width: 64px;
+    height: 64px;
+    background: linear-gradient(135deg, #2563eb, #1e40af);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    box-shadow: 0 8px 16px rgba(37, 99, 235, 0.2);
+  }
+
+  .app-logo i {
+    font-size: 32px;
+  }
+
+  .login-header h1 {
+    font-size: 26px;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 6px;
+    letter-spacing: -0.5px;
+  }
+
+  .login-header p {
+    font-size: 15px;
+    color: #6b7280;
+    margin: 0;
+  }
+
+  .form-list {
+    margin: 0 0 16px 0;
+  }
+
+  .item-input-outline .item-input-wrap {
+    border-radius: 12px;
+  }
+
+  .input-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #9ca3af;
+    z-index: 10;
+  }
+
+  .item-input-wrap input {
+    padding-left: 40px !important;
+  }
+
+  .forgot-password {
+    text-align: right;
+    font-size: 13px;
+    margin-top: -8px;
+    margin-bottom: 24px;
+    padding-right: 16px;
+  }
+
+  .button-round {
+    border-radius: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    background: #2563eb;
+    height: 48px;
+    line-height: 48px;
+  }
+
+  .login-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: #fef2f2;
+    border-radius: 12px;
+    color: #dc2626;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .login-error i {
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 480px) {
+    .login-container {
+      box-shadow: none;
+      background: transparent;
+      padding: 16px;
+    }
+  }
+</style>

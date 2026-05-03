@@ -1,0 +1,508 @@
+<template>
+  <div class="page" data-name="home">
+    <div class="navbar navbar-large navbar-transparent">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="title">Dashboard</div>
+        <div class="right">
+          <a
+            href="#"
+            class="link icon-only"
+            id="btn-refresh"
+            style="margin-right: 8px"
+          >
+            <i class="icon f7-icons">arrow_clockwise</i>
+          </a>
+          <a href="#" class="link icon-only" id="btn-profile">
+            <img
+              src="../assets/profile.png"
+              id="user-avatar"
+              class="avatar-img"
+            />
+          </a>
+        </div>
+        <div class="title-large">
+          <div class="title-large-text">Dashboard</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <div class="welcome-card">
+        <div class="welcome-content">
+          <h2 id="welcome-name">Welcome back!</h2>
+          <p id="welcome-desc">Here's your inventory overview</p>
+        </div>
+        <div class="welcome-badge">
+          <span class="role-badge" id="role-badge">Role</span>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon bg-blue-light">
+            <i class="icon f7-icons color-blue">cube_box_fill</i>
+          </div>
+          <div class="stat-info">
+            <div class="stat-value" id="stat-products">0</div>
+            <div class="stat-label">Total Products</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon bg-green-light">
+            <i class="icon f7-icons color-green">checkmark_shield_fill</i>
+          </div>
+          <div class="stat-info">
+            <div class="stat-value" id="stat-permissions">0</div>
+            <div class="stat-label">Active Permissions</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div class="block-title margin-0">Recent Products</div>
+        <a href="/products/" class="link text-color-blue font-13">View All</a>
+      </div>
+
+      <div id="products-list" class="products-container">
+        <div class="loading-placeholder">
+          <div class="preloader color-blue"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import {
+    authService,
+    productService,
+    permission,
+    getUser,
+    formatCurrency,
+    escapeHtml,
+    PERMISSIONS,
+  } from "../js/rbac.js";
+
+  export default (props, { $f7, $on }) => {
+    $on("pageInit", async (e, page) => {
+      permission.load();
+
+      const user = getUser() || {};
+      const userRole = user.roles?.[0] || "User";
+      const permissions = permission.getAll();
+      const canView = permission.can(PERMISSIONS.VIEW_PRODUCT);
+
+      const roleDesc = {
+        Admin: "Full administrative access",
+        Staff: "Staff privileges active",
+        User: "View-only access active",
+      };
+
+      const userName = user.name || "User";
+
+      // Set welcome section
+      page.$el.find("#welcome-name").text("Hi, " + escapeHtml(userName));
+      page.$el
+        .find("#welcome-desc")
+        .text(roleDesc[userRole] || "Welcome to Dashboard");
+      page.$el.find("#role-badge").text(userRole);
+      page.$el.find("#stat-permissions").text(permissions.length);
+
+      // Set avatar
+      page.$el
+        .find("#user-avatar")
+        .attr(
+          "src",
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(
+            userName,
+          )}&background=2563eb&color=fff&rounded=true`,
+        );
+
+      const loadDashboardData = async () => {
+        // Load products
+        if (canView) {
+          try {
+            const products = await productService.getAll();
+            page.$el.find("#stat-products").text(products.length);
+
+            const listEl = page.$el.find("#products-list");
+
+            if (products.length === 0) {
+              listEl.html(`
+                <div class="empty-state">
+                  <i class="icon f7-icons">tray_arrow_down</i>
+                  <p>No products available</p>
+                </div>
+              `);
+            } else {
+              // Produk terbaru di atas, ambil 7 teratas
+              const recent = products.reverse().slice(0, 7);
+              let html = "";
+
+              recent.forEach((product) => {
+                let stockClass = "stock-high";
+                if (product.stock <= 0) {
+                  stockClass = "stock-low";
+                } else if (product.stock <= 10) {
+                  stockClass = "stock-medium";
+                }
+
+                html += `
+                  <div class="product-item">
+                    <div class="item-icon bg-gray-light">
+                      <i class="icon f7-icons color-gray">cube</i>
+                    </div>
+                    <div class="item-details">
+                      <div class="item-title">${escapeHtml(product.name)}</div>
+                      <div class="item-price">${formatCurrency(
+                        product.price,
+                      )}</div>
+                    </div>
+                    <div class="item-status">
+                      <span class="stock-badge ${stockClass}">${
+                  product.stock
+                } left</span>
+                    </div>
+                  </div>
+                `;
+              });
+
+              listEl.html(html);
+            }
+          } catch (error) {
+            console.error("Failed to load products:", error);
+            page.$el.find("#products-list").html(`
+              <div class="error-state">
+                <i class="icon f7-icons">exclamationmark_triangle_fill</i>
+                <p>Failed to load data</p>
+                <button class="button button-small button-fill button-round" id="btn-retry-load">
+                  Retry
+                </button>
+              </div>
+            `);
+
+            page.$el.find("#btn-retry-load").on("click", () => {
+              loadDashboardData();
+            });
+          }
+        } else {
+          // No view permission
+          page.$el.find("#products-list").html(`
+            <div class="empty-state">
+              <i class="icon f7-icons">lock_shield_fill</i>
+              <p>You don't have access to view products</p>
+            </div>
+          `);
+        }
+      };
+
+      // Initial load
+      loadDashboardData();
+
+      // Refresh button
+      page.$el.find("#btn-refresh").on("click", async () => {
+        $f7.preloader.show();
+        await loadDashboardData();
+        $f7.preloader.hide();
+      });
+
+      // Profile button
+      page.$el.find("#btn-profile").on("click", () => {
+        $f7.actions
+          .create({
+            buttons: [
+              { text: "<b>Profile Menu</b>", label: true },
+              {
+                text: "Sign Out",
+                color: "red",
+                onClick: () => {
+                  $f7.dialog.confirm(
+                    "Are you sure you want to sign out?",
+                    "Sign Out",
+                    () => {
+                      authService.logout().then(() => {
+                        $f7.views.main.router.navigate("/login", {
+                          clearPreviousHistory: true,
+                        });
+                      });
+                    },
+                  );
+                },
+              },
+              { text: "Cancel", color: "blue" },
+            ],
+          })
+          .open();
+      });
+    });
+
+    return $render;
+  };
+</script>
+
+<style scoped>
+  .page {
+    background: #f4f6f9;
+  }
+
+  .avatar-img {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .welcome-card {
+    background: linear-gradient(135deg, #1e40af, #3b82f6);
+    color: white;
+    padding: 24px;
+    margin: 16px;
+    border-radius: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    box-shadow: 0 10px 20px rgba(59, 130, 246, 0.2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .welcome-card::after {
+    content: "";
+    position: absolute;
+    right: -20px;
+    bottom: -40px;
+    width: 120px;
+    height: 120px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 50%;
+  }
+
+  .welcome-card h2 {
+    font-size: 22px;
+    margin: 0 0 4px;
+    font-weight: 700;
+  }
+
+  .welcome-card p {
+    font-size: 14px;
+    opacity: 0.85;
+    margin: 0;
+  }
+
+  .role-badge {
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(4px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    padding: 0 16px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: white;
+    padding: 16px;
+    border-radius: 16px;
+    border: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .stat-icon i {
+    font-size: 20px;
+  }
+
+  .bg-blue-light {
+    background: #eff6ff;
+  }
+
+  .bg-green-light {
+    background: #f0fdf4;
+  }
+
+  .color-blue {
+    color: #2563eb;
+  }
+
+  .color-green {
+    color: #16a34a;
+  }
+
+  .stat-info {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #111827;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    color: #6b7280;
+    font-weight: 500;
+  }
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 16px;
+    margin: 24px 0 12px;
+  }
+
+  .block-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #111827;
+    text-transform: none;
+    letter-spacing: 0;
+    margin: 24px 0 12px;
+    padding: 0 16px;
+  }
+
+  .margin-0 {
+    margin: 0 !important;
+  }
+
+  .font-13 {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .products-container {
+    padding: 0 16px 24px;
+  }
+
+  .loading-placeholder {
+    text-align: center;
+    padding: 32px 16px;
+  }
+
+  .product-item {
+    background: white;
+    margin-bottom: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    display: flex;
+    align-items: center;
+  }
+
+  .item-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 12px;
+  }
+
+  .bg-gray-light {
+    background: #f3f4f6;
+  }
+
+  .color-gray {
+    color: #6b7280;
+  }
+
+  .item-details {
+    flex: 1;
+  }
+
+  .item-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: #111827;
+    margin-bottom: 2px;
+  }
+
+  .item-price {
+    font-size: 13px;
+    color: #6b7280;
+    font-weight: 500;
+  }
+
+  .stock-badge {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+
+  .stock-high {
+    background: #f0fdf4;
+    color: #16a34a;
+  }
+
+  .stock-medium {
+    background: #fefce8;
+    color: #ca8a04;
+  }
+
+  .stock-low {
+    background: #fef2f2;
+    color: #dc2626;
+  }
+
+  .empty-state,
+  .error-state {
+    text-align: center;
+    padding: 32px 16px;
+    background: white;
+    border-radius: 16px;
+    color: #9ca3af;
+  }
+
+  .empty-state i,
+  .error-state i {
+    font-size: 32px;
+    margin-bottom: 12px;
+    opacity: 0.5;
+  }
+
+  .empty-state p,
+  .error-state p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .error-state {
+    color: #dc2626;
+  }
+
+  .error-state i {
+    opacity: 1;
+  }
+
+  .error-state .button {
+    margin-top: 8px;
+  }
+</style>
